@@ -547,8 +547,10 @@
               <div class="song-title" id="resTitle">-</div>
               <div class="song-meta" id="resMeta"></div>
             </div>
-            <div style="display:flex; gap:8px;">
-              <button class="btn btn-sm" id="copyLyricsBtn">📋 คัดลอกเนื้อเพลง</button>
+            <div style="display:flex; flex-wrap:wrap; gap:8px;">
+              <button class="btn btn-sm" id="copyLyricsBtn">📋 คัดลอกพร้อมคอร์ด</button>
+              <button class="btn btn-sm" id="copyCleanLyricsBtn">📝 คัดลอกเนื้อร้อง (ไม่มีคอร์ด)</button>
+              <button class="btn btn-primary btn-sm" id="sendToGeminiBtn">🚀 GeminiRun</button>
             </div>
           </div>
 
@@ -563,11 +565,15 @@
                   <span>🎤 เสียงร้องสังเคราะห์</span>
                 </label>
               </div>
-              <div style="display:flex; flex-wrap:wrap; gap:8px;">
+              <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+                <input type="file" id="audioFileInput" accept="audio/*" class="hidden" />
+                <button class="btn btn-sm" id="uploadAudioBtn">🎵 ใส่ไฟล์เพลง (.mp3/.wav)</button>
+                <span id="uploadedAudioBadge" class="badge hidden" style="cursor:pointer;" title="คลิกเพื่อลบไฟล์เพลง"></span>
                 <button class="btn btn-sm" id="downloadCoverBtn">🖼️ โหลดรูปปก</button>
                 <button class="btn btn-sm" id="recordMvBtn">🎥 อัดคลิป (.webm)</button>
               </div>
             </div>
+            <audio id="uploadedAudioEl" class="hidden" crossorigin="anonymous"></audio>
           </div>
 
           <!-- Web Audio Synth Player -->
@@ -1042,13 +1048,37 @@ Note: MIDI note numbers in "chords" must be integers between 48 and 76.`;
       setTimeout(() => document.getElementById("copyPromptBtn").textContent = "Copy", 1400);
     });
 
+    function getCleanLyricsText(song) {
+      return (song?.sections || [])
+        .map(s => `[${s.label}]\n${(s.content || "").replace(/\[[^\]]+\]\s*/g, "")}`)
+        .join("\n\n");
+    }
+
     document.getElementById("copyLyricsBtn").addEventListener("click", () => {
       if (!state.currentSong) return;
       const text = `${state.currentSong.title}\n\n` +
         (state.currentSong.sections || []).map(s => `[${s.label}]\n${s.content}`).join("\n\n");
       navigator.clipboard.writeText(text);
       document.getElementById("copyLyricsBtn").textContent = "✅ คัดลอกแล้ว";
-      setTimeout(() => document.getElementById("copyLyricsBtn").textContent = "📋 คัดลอกเนื้อเพลง", 1400);
+      setTimeout(() => document.getElementById("copyLyricsBtn").textContent = "📋 คัดลอกพร้อมคอร์ด", 1400);
+    });
+
+    document.getElementById("copyCleanLyricsBtn").addEventListener("click", () => {
+      if (!state.currentSong) return;
+      navigator.clipboard.writeText(getCleanLyricsText(state.currentSong));
+      document.getElementById("copyCleanLyricsBtn").textContent = "✅ คัดลอกแล้ว";
+      setTimeout(() => document.getElementById("copyCleanLyricsBtn").textContent = "📝 คัดลอกเนื้อร้อง (ไม่มีคอร์ด)", 1400);
+    });
+
+    document.getElementById("sendToGeminiBtn").addEventListener("click", () => {
+      if (!state.currentSong) return;
+      const song = state.currentSong;
+      const payload = `สร้างเพลงสไตล์นี้: ${song.stylePrompt || ""}\n\nชื่อเพลง: ${song.title || ""}\n\nเนื้อเพลง:\n${getCleanLyricsText(song)}`;
+      navigator.clipboard.writeText(payload);
+      const btn = document.getElementById("sendToGeminiBtn");
+      btn.textContent = "✅ คัดลอกแล้ว! เปิด Gemini...";
+      setTimeout(() => btn.textContent = "🚀 GeminiRun", 2200);
+      window.open("https://gemini.google.com/app", "_blank", "noopener");
     });
 
     // ---------- Web Audio API Synth & MV Engine ----------
@@ -1064,6 +1094,33 @@ Note: MIDI note numbers in "chords" must be integers between 48 and 76.`;
     let mvStartTime = 0;
     let lyricLines = [];
     let activeLineIdx = 0;
+    let uploadedAudioUrl = null;
+    let uploadedAudioSource = null;
+    let isPlayingUploaded = false;
+
+    const uploadedAudioEl = document.getElementById("uploadedAudioEl");
+    document.getElementById("uploadAudioBtn").addEventListener("click", () => {
+      document.getElementById("audioFileInput").click();
+    });
+    document.getElementById("audioFileInput").addEventListener("change", e => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      stopSynth();
+      if (uploadedAudioUrl) URL.revokeObjectURL(uploadedAudioUrl);
+      uploadedAudioUrl = URL.createObjectURL(file);
+      uploadedAudioEl.src = uploadedAudioUrl;
+      const badge = document.getElementById("uploadedAudioBadge");
+      badge.textContent = `🎵 ${file.name.slice(0, 22)} ✕`;
+      badge.classList.remove("hidden");
+    });
+    document.getElementById("uploadedAudioBadge").addEventListener("click", () => {
+      stopSynth();
+      uploadedAudioEl.removeAttribute("src");
+      uploadedAudioEl.load();
+      if (uploadedAudioUrl) { URL.revokeObjectURL(uploadedAudioUrl); uploadedAudioUrl = null; }
+      document.getElementById("uploadedAudioBadge").classList.add("hidden");
+      document.getElementById("audioFileInput").value = "";
+    });
 
     function ensureAudio() {
       if (!audioCtx) {
@@ -1216,7 +1273,7 @@ Note: MIDI note numbers in "chords" must be integers between 48 and 76.`;
       const cx = 230, cy = 245, r = 135;
       ctx.save();
       ctx.translate(cx, cy);
-      if (synthTimer) ctx.rotate(t * 0.7);
+      if (synthTimer || isPlayingUploaded) ctx.rotate(t * 0.7);
       // Cover circle
       const coverGrad = ctx.createLinearGradient(-r, -r, r, r);
       coverGrad.addColorStop(0, "#8b5cf6");
@@ -1285,16 +1342,22 @@ Note: MIDI note numbers in "chords" must be integers between 48 and 76.`;
       // Live Audio Visualizer Bars (Bottom)
       const bars = 32;
       let freqData = new Uint8Array(bars);
-      if (analyser && synthTimer) analyser.getByteFrequencyData(freqData);
+      const isPlaying = Boolean(synthTimer || isPlayingUploaded);
+      if (analyser && isPlaying) analyser.getByteFrequencyData(freqData);
       const barW = 14, gap = 8, startX = rx;
       for (let i = 0; i < bars; i++) {
-        const val = synthTimer ? (freqData[i % freqData.length] || 20) : 14;
+        const val = isPlaying ? (freqData[i % freqData.length] || 20) : 14;
         const bh = Math.max(6, (val / 255) * 85);
         ctx.fillStyle = i % 2 === 0 ? "#8b5cf6" : "#06b6d4";
         ctx.fillRect(startX + i * (barW + gap), H - 55 - bh, barW, bh);
       }
 
-      if (synthTimer) {
+      if (isPlayingUploaded && uploadedAudioEl.duration > 0 && lyricLines.length) {
+        const pct = Math.min(0.999, uploadedAudioEl.currentTime / uploadedAudioEl.duration);
+        activeLineIdx = Math.floor(pct * lyricLines.length);
+      }
+
+      if (isPlaying) {
         mvRaf = requestAnimationFrame(drawMvFrame);
       }
     }
@@ -1321,6 +1384,11 @@ Note: MIDI note numbers in "chords" must be integers between 48 and 76.`;
         clearInterval(synthTimer);
         synthTimer = null;
       }
+      if (isPlayingUploaded) {
+        uploadedAudioEl.pause();
+        uploadedAudioEl.currentTime = 0;
+        isPlayingUploaded = false;
+      }
       if (mvRaf) {
         cancelAnimationFrame(mvRaf);
         mvRaf = null;
@@ -1334,14 +1402,32 @@ Note: MIDI note numbers in "chords" must be integers between 48 and 76.`;
       document.querySelectorAll("#stepLeds .led").forEach(l => l.classList.remove("active"));
     }
 
+    uploadedAudioEl.addEventListener("ended", () => stopSynth());
+
     function startPlayback(withLyricsSync = false) {
-      if (synthTimer) {
+      if (synthTimer || isPlayingUploaded) {
         stopSynth();
         return;
       }
       ensureAudio();
 
       const song = state.currentSong;
+      lyricLines = extractLyricLines(song);
+      activeLineIdx = 0;
+      mvStartTime = performance.now();
+
+      if (withLyricsSync && uploadedAudioUrl) {
+        if (!uploadedAudioSource) {
+          uploadedAudioSource = audioCtx.createMediaElementSource(uploadedAudioEl);
+          uploadedAudioSource.connect(masterGain);
+        }
+        isPlayingUploaded = true;
+        uploadedAudioEl.play();
+        document.getElementById("playMvBtn").textContent = "⏹️ หยุดคลิป";
+        mvRaf = requestAnimationFrame(drawMvFrame);
+        return;
+      }
+
       const bpm = song?.bpm || state.bpm || 98;
       const chords = song?.chords?.length ? song.chords : [{ name: "Am7", notes: [57, 60, 64, 67] }];
       const stepMs = (60 / bpm / 4) * 1000;
@@ -1416,7 +1502,7 @@ Note: MIDI note numbers in "chords" must be integers between 48 and 76.`;
         stopSynth();
         return;
       }
-      if (!synthTimer) startPlayback(true);
+      if (!synthTimer && !isPlayingUploaded) startPlayback(true);
       const canvas = document.getElementById("mvCanvas");
       const videoStream = canvas.captureStream(30);
       const combined = new MediaStream([
