@@ -552,6 +552,24 @@
             </div>
           </div>
 
+          <!-- Music Video / Lyric Clip Player -->
+          <div style="background:#070b14; border:1px solid var(--border); border-radius:12px; overflow:hidden; margin-bottom:16px;">
+            <canvas id="mvCanvas" width="960" height="540" style="width:100%; height:auto; display:block;"></canvas>
+            <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; padding:12px 14px; background:var(--bg-elevated); border-top:1px solid var(--border);">
+              <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
+                <button class="btn btn-primary btn-sm" id="playMvBtn">🎬 เล่นคลิป (ภาพ+เสียง+เนื้อเพลง)</button>
+                <label style="display:inline-flex; align-items:center; gap:6px; font-size:0.82rem; color:var(--text); cursor:pointer;">
+                  <input type="checkbox" id="vocalToggle" checked />
+                  <span>🎤 เสียงร้องสังเคราะห์</span>
+                </label>
+              </div>
+              <div style="display:flex; flex-wrap:wrap; gap:8px;">
+                <button class="btn btn-sm" id="downloadCoverBtn">🖼️ โหลดรูปปก</button>
+                <button class="btn btn-sm" id="recordMvBtn">🎥 อัดคลิป (.webm)</button>
+              </div>
+            </div>
+          </div>
+
           <!-- Web Audio Synth Player -->
           <div class="synth-bar">
             <div class="synth-controls">
@@ -873,11 +891,16 @@
         customOpt.textContent = "กำหนดชื่อโมเดลเอง (Custom)";
         selectEl.appendChild(customOpt);
 
-        const preferred = models.find(m => m.includes("flash")) || models[0];
+        const preferred =
+          models.find(m => /gemini-3\.8.*flash/i.test(m)) ||
+          models.find(m => /gemini-3.*(flash|lite)/i.test(m)) ||
+          models.find(m => /lite/i.test(m) && !DEPRECATED_MODELS.has(m)) ||
+          models.find(m => !DEPRECATED_MODELS.has(m)) ||
+          models[0];
         selectEl.value = preferred;
         document.getElementById("customModelInput").classList.add("hidden");
         saveConfig();
-        showAlert("settingsAlert", `ดึงรายชื่อโมเดลสำเร็จ (${models.length} รุ่น) — เลือก "${preferred}" ให้แล้ว`, true);
+        showAlert("settingsAlert", `ดึงรายชื่อสำเร็จ (${models.length} รุ่น) — เลือก "${preferred}" ให้แล้ว ลองกดทดสอบการเชื่อมต่อได้เลย`, true);
       } catch (err) {
         showAlert("settingsAlert", `ดึงรายชื่อไม่สำเร็จ: ${err.message}`, false);
       } finally {
@@ -1005,6 +1028,11 @@ Note: MIDI note numbers in "chords" must be integers between 48 and 76.`;
         div.append(h4, pre);
         lyricsEl.appendChild(div);
       });
+
+      lyricLines = extractLyricLines(song);
+      activeLineIdx = 0;
+      mvStartTime = performance.now();
+      drawMvFrame(mvStartTime);
     }
 
     document.getElementById("copyPromptBtn").addEventListener("click", () => {
@@ -1023,10 +1051,34 @@ Note: MIDI note numbers in "chords" must be integers between 48 and 76.`;
       setTimeout(() => document.getElementById("copyLyricsBtn").textContent = "📋 คัดลอกเนื้อเพลง", 1400);
     });
 
-    // ---------- Web Audio API Synth Engine ----------
+    // ---------- Web Audio API Synth & MV Engine ----------
     let audioCtx = null;
+    let masterGain = null;
+    let analyser = null;
+    let mediaDest = null;
     let synthTimer = null;
+    let mvRaf = null;
+    let mediaRecorder = null;
+    let recordedChunks = [];
     let currentStep = 0;
+    let mvStartTime = 0;
+    let lyricLines = [];
+    let activeLineIdx = 0;
+
+    function ensureAudio() {
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        masterGain = audioCtx.createGain();
+        masterGain.gain.value = 0.85;
+        analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 64;
+        mediaDest = audioCtx.createMediaStreamDestination();
+        masterGain.connect(analyser);
+        analyser.connect(audioCtx.destination);
+        masterGain.connect(mediaDest);
+      }
+      if (audioCtx.state === "suspended") audioCtx.resume();
+    }
 
     const ledsContainer = document.getElementById("stepLeds");
     for (let i = 0; i < 16; i++) {
@@ -1047,7 +1099,7 @@ Note: MIDI note numbers in "chords" must be integers between 48 and 76.`;
       osc.frequency.exponentialRampToValueAtTime(38, time + 0.14);
       gain.gain.setValueAtTime(0.6, time);
       gain.gain.exponentialRampToValueAtTime(0.001, time + 0.22);
-      osc.connect(gain).connect(ctx.destination);
+      osc.connect(gain).connect(masterGain);
       osc.start(time);
       osc.stop(time + 0.24);
     }
@@ -1068,7 +1120,7 @@ Note: MIDI note numbers in "chords" must be integers between 48 and 76.`;
       gain.gain.setValueAtTime(0.14, time);
       gain.gain.exponentialRampToValueAtTime(0.001, time + (open ? 0.11 : 0.035));
 
-      noise.connect(filter).connect(gain).connect(ctx.destination);
+      noise.connect(filter).connect(gain).connect(masterGain);
       noise.start(time);
     }
 
@@ -1079,7 +1131,7 @@ Note: MIDI note numbers in "chords" must be integers between 48 and 76.`;
       osc.frequency.setValueAtTime(185, time);
       g.gain.setValueAtTime(0.25, time);
       g.gain.exponentialRampToValueAtTime(0.001, time + 0.12);
-      osc.connect(g).connect(ctx.destination);
+      osc.connect(g).connect(masterGain);
       osc.start(time);
       osc.stop(time + 0.13);
       playHat(ctx, time, true);
@@ -1100,10 +1152,168 @@ Note: MIDI note numbers in "chords" must be integers between 48 and 76.`;
         gain.gain.linearRampToValueAtTime(0.08, time + 0.04);
         gain.gain.exponentialRampToValueAtTime(0.001, time + dur);
 
-        osc.connect(filter).connect(gain).connect(ctx.destination);
+        osc.connect(filter).connect(gain).connect(masterGain);
         osc.start(time);
         osc.stop(time + dur + 0.02);
       });
+    }
+
+    function extractLyricLines(song) {
+      const lines = [];
+      (song?.sections || []).forEach(sec => {
+        (sec.content || "").split(/\r?\n/).forEach(raw => {
+          const clean = raw.replace(/\[[^\]]+\]/g, "").trim();
+          if (clean) lines.push({ section: sec.label || "", text: clean });
+        });
+      });
+      return lines.length ? lines : [{ section: "Intro", text: song?.title || "AI Music Studio" }];
+    }
+
+    function speakLine(text) {
+      if (!document.getElementById("vocalToggle").checked) return;
+      if (!("speechSynthesis" in window)) return;
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      const hasThai = /[\u0E00-\u0E7F]/.test(text);
+      utter.lang = hasThai ? "th-TH" : "en-US";
+      utter.rate = Math.min(1.25, Math.max(0.85, (state.currentSong?.bpm || state.bpm) / 100));
+      utter.pitch = 1.08;
+      window.speechSynthesis.speak(utter);
+    }
+
+    function drawMvFrame(timestamp) {
+      const canvas = document.getElementById("mvCanvas");
+      if (!canvas) return;
+      const ctx = canvas.getContext("2d");
+      const W = canvas.width;
+      const H = canvas.height;
+      const song = state.currentSong;
+      const t = (timestamp - mvStartTime) / 1000;
+
+      // Background gradient by genre
+      const grad = ctx.createLinearGradient(0, 0, W, H);
+      if (state.genre.includes("Synth")) {
+        grad.addColorStop(0, "#1a0b2e");
+        grad.addColorStop(1, "#0b1e3b");
+      } else if (state.genre.includes("Lo-Fi") || state.genre.includes("Acoustic")) {
+        grad.addColorStop(0, "#1b1526");
+        grad.addColorStop(1, "#0f172a");
+      } else {
+        grad.addColorStop(0, "#111827");
+        grad.addColorStop(1, "#1e1b4b");
+      }
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, W, H);
+
+      // Ambient glow
+      const glow = ctx.createRadialGradient(250, 260, 20, 250, 260, 260);
+      glow.addColorStop(0, "rgba(139, 92, 246, 0.35)");
+      glow.addColorStop(1, "rgba(6, 182, 212, 0)");
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, W, H);
+
+      // Album Cover Art + Spinning Vinyl (Left)
+      const cx = 230, cy = 245, r = 135;
+      ctx.save();
+      ctx.translate(cx, cy);
+      if (synthTimer) ctx.rotate(t * 0.7);
+      // Cover circle
+      const coverGrad = ctx.createLinearGradient(-r, -r, r, r);
+      coverGrad.addColorStop(0, "#8b5cf6");
+      coverGrad.addColorStop(0.5, "#ec4899");
+      coverGrad.addColorStop(1, "#06b6d4");
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fillStyle = coverGrad;
+      ctx.fill();
+
+      // Vinyl grooves
+      ctx.strokeStyle = "rgba(15, 23, 42, 0.35)";
+      ctx.lineWidth = 2;
+      for (let gr = 48; gr < r - 8; gr += 14) {
+        ctx.beginPath();
+        ctx.arc(0, 0, gr, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      // Center label
+      ctx.beginPath();
+      ctx.arc(0, 0, 38, 0, Math.PI * 2);
+      ctx.fillStyle = "#090d16";
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(0, 0, 9, 0, Math.PI * 2);
+      ctx.fillStyle = "#f1f5f9";
+      ctx.fill();
+      ctx.restore();
+
+      // Cover border ring
+      ctx.beginPath();
+      ctx.arc(cx, cy, r + 6, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(255,255,255,0.18)";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Right side: Song Title & Metadata
+      const rx = 420;
+      ctx.fillStyle = "#06b6d4";
+      ctx.font = "bold 16px sans-serif";
+      ctx.fillText(`${state.genre.toUpperCase()}  •  ${song?.bpm || state.bpm} BPM  •  ${song?.key || "A Minor"}`, rx, 95);
+
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 34px sans-serif";
+      const titleText = (song?.title || "AI Music Studio").slice(0, 34);
+      ctx.fillText(titleText, rx, 142);
+
+      // Synced Lyrics Box
+      const cur = lyricLines[activeLineIdx] || { section: "", text: "" };
+      const nxt = lyricLines[activeLineIdx + 1] || null;
+
+      ctx.fillStyle = "#c4b5fd";
+      ctx.font = "bold 15px sans-serif";
+      ctx.fillText(cur.section ? `[ ${cur.section} ]` : "", rx, 205);
+
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 26px sans-serif";
+      wrapCanvasText(ctx, cur.text, rx, 248, 490, 36);
+
+      if (nxt) {
+        ctx.fillStyle = "rgba(148, 163, 184, 0.55)";
+        ctx.font = "20px sans-serif";
+        wrapCanvasText(ctx, nxt.text, rx, 340, 490, 28);
+      }
+
+      // Live Audio Visualizer Bars (Bottom)
+      const bars = 32;
+      let freqData = new Uint8Array(bars);
+      if (analyser && synthTimer) analyser.getByteFrequencyData(freqData);
+      const barW = 14, gap = 8, startX = rx;
+      for (let i = 0; i < bars; i++) {
+        const val = synthTimer ? (freqData[i % freqData.length] || 20) : 14;
+        const bh = Math.max(6, (val / 255) * 85);
+        ctx.fillStyle = i % 2 === 0 ? "#8b5cf6" : "#06b6d4";
+        ctx.fillRect(startX + i * (barW + gap), H - 55 - bh, barW, bh);
+      }
+
+      if (synthTimer) {
+        mvRaf = requestAnimationFrame(drawMvFrame);
+      }
+    }
+
+    function wrapCanvasText(ctx, text, x, y, maxW, lineH) {
+      const words = text.split(" ");
+      let line = "";
+      let cy = y;
+      for (let i = 0; i < words.length; i++) {
+        const test = line + words[i] + " ";
+        if (ctx.measureText(test).width > maxW && i > 0) {
+          ctx.fillText(line.trim(), x, cy);
+          line = words[i] + " ";
+          cy += lineH;
+        } else {
+          line = test;
+        }
+      }
+      ctx.fillText(line.trim(), x, cy);
     }
 
     function stopSynth() {
@@ -1111,17 +1321,25 @@ Note: MIDI note numbers in "chords" must be integers between 48 and 76.`;
         clearInterval(synthTimer);
         synthTimer = null;
       }
+      if (mvRaf) {
+        cancelAnimationFrame(mvRaf);
+        mvRaf = null;
+      }
+      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+      if (mediaRecorder && mediaRecorder.state === "recording") {
+        mediaRecorder.stop();
+      }
       document.getElementById("playSynthBtn").textContent = "▶️ Play Synth";
+      document.getElementById("playMvBtn").textContent = "🎬 เล่นคลิป (ภาพ+เสียง+เนื้อเพลง)";
       document.querySelectorAll("#stepLeds .led").forEach(l => l.classList.remove("active"));
     }
 
-    document.getElementById("playSynthBtn").addEventListener("click", () => {
+    function startPlayback(withLyricsSync = false) {
       if (synthTimer) {
         stopSynth();
         return;
       }
-      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      if (audioCtx.state === "suspended") audioCtx.resume();
+      ensureAudio();
 
       const song = state.currentSong;
       const bpm = song?.bpm || state.bpm || 98;
@@ -1129,15 +1347,22 @@ Note: MIDI note numbers in "chords" must be integers between 48 and 76.`;
       const stepMs = (60 / bpm / 4) * 1000;
       let barIndex = 0;
       currentStep = 0;
+      lyricLines = extractLyricLines(song);
+      activeLineIdx = 0;
+      mvStartTime = performance.now();
 
       document.getElementById("playSynthBtn").textContent = "⏹️ Stop Synth";
+      document.getElementById("playMvBtn").textContent = "⏹️ หยุดคลิป";
+
+      if (withLyricsSync && lyricLines.length) {
+        speakLine(lyricLines[0].text);
+      }
 
       synthTimer = setInterval(() => {
         const now = audioCtx.currentTime;
         const leds = document.querySelectorAll("#stepLeds .led");
         leds.forEach((l, idx) => l.classList.toggle("active", idx === currentStep));
 
-        // Drum pattern based on beat style
         const isFourOnFloor = state.beat.includes("Four-on-the-Floor") || state.beat.includes("Synthwave");
         const isTrap = state.beat.includes("Trap");
 
@@ -1155,16 +1380,63 @@ Note: MIDI note numbers in "chords" must be integers between 48 and 76.`;
           if (currentStep % 2 === 0) playHat(audioCtx, now);
         }
 
-        // Chord at bar start
         if (currentStep === 0) {
           const chord = chords[barIndex % chords.length];
           document.getElementById("synthChordLabel").textContent = chord.name || "-";
           playChord(audioCtx, now, chord.notes || [60, 64, 67], (stepMs * 14) / 1000);
+
+          if (withLyricsSync && barIndex > 0 && barIndex % 2 === 0) {
+            activeLineIdx = (activeLineIdx + 1) % lyricLines.length;
+            speakLine(lyricLines[activeLineIdx].text);
+          }
           barIndex++;
         }
 
         currentStep = (currentStep + 1) % 16;
       }, stepMs);
+
+      mvRaf = requestAnimationFrame(drawMvFrame);
+    }
+
+    document.getElementById("playSynthBtn").addEventListener("click", () => startPlayback(false));
+    document.getElementById("playMvBtn").addEventListener("click", () => startPlayback(true));
+
+    document.getElementById("downloadCoverBtn").addEventListener("click", () => {
+      drawMvFrame(performance.now());
+      const canvas = document.getElementById("mvCanvas");
+      const a = document.createElement("a");
+      a.href = canvas.toDataURL("image/png");
+      a.download = `${(state.currentSong?.title || "cover").replace(/[^\w\u0E00-\u0E7F-]+/g, "_")}.png`;
+      a.click();
+    });
+
+    document.getElementById("recordMvBtn").addEventListener("click", () => {
+      const btn = document.getElementById("recordMvBtn");
+      if (mediaRecorder && mediaRecorder.state === "recording") {
+        stopSynth();
+        return;
+      }
+      if (!synthTimer) startPlayback(true);
+      const canvas = document.getElementById("mvCanvas");
+      const videoStream = canvas.captureStream(30);
+      const combined = new MediaStream([
+        ...videoStream.getVideoTracks(),
+        ...mediaDest.stream.getAudioTracks()
+      ]);
+      recordedChunks = [];
+      mediaRecorder = new MediaRecorder(combined, { mimeType: "video/webm" });
+      mediaRecorder.ondataavailable = e => { if (e.data.size > 0) recordedChunks.push(e.data); };
+      mediaRecorder.onstop = () => {
+        const blob = new Blob(recordedChunks, { type: "video/webm" });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = `${(state.currentSong?.title || "music-clip").replace(/[^\w\u0E00-\u0E7F-]+/g, "_")}.webm`;
+        a.click();
+        URL.revokeObjectURL(a.href);
+        btn.textContent = "🎥 อัดคลิป (.webm)";
+      };
+      mediaRecorder.start();
+      btn.textContent = "⏹️ หยุดและบันทึกวิดีโอ";
     });
 
     // ---------- Download Standalone HTML ----------
