@@ -1,0 +1,1104 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>AI Music &amp; Lyrics Studio — Gemini Pro</title>
+  <style>
+    :root {
+      --bg: #090d16;
+      --bg-card: #111827;
+      --bg-elevated: #1e293b;
+      --border: #2a364b;
+      --text: #f1f5f9;
+      --text-muted: #94a3b8;
+      --accent: #8b5cf6;
+      --accent-hover: #7c3aed;
+      --accent-glow: rgba(139, 92, 246, 0.35);
+      --cyan: #06b6d4;
+      --green: #10b981;
+      --red: #ef4444;
+      --amber: #f59e0b;
+      --radius: 14px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Thai", sans-serif;
+      background: radial-gradient(circle at top right, #1e1b4b 0%, var(--bg) 45%);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.55;
+    }
+
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 20px 18px 60px;
+    }
+
+    /* Header */
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 22px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, var(--accent), var(--cyan));
+      display: grid;
+      place-items: center;
+      font-size: 22px;
+      box-shadow: 0 6px 20px var(--accent-glow);
+    }
+
+    .brand h1 {
+      font-size: 1.25rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .brand p {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--amber);
+    }
+    .dot.ok { background: var(--green); box-shadow: 0 0 8px var(--green); }
+    .dot.err { background: var(--red); }
+
+    /* Buttons */
+    button {
+      font-family: inherit;
+      cursor: pointer;
+      border: none;
+      transition: all 0.16s ease;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: var(--text);
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+    }
+    .btn:hover { background: #273549; border-color: #475569; }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent), #6366f1);
+      border-color: transparent;
+      box-shadow: 0 6px 20px var(--accent-glow);
+    }
+    .btn-primary:hover:not(:disabled) {
+      filter: brightness(1.08);
+      transform: translateY(-1px);
+    }
+
+    .btn-generate {
+      width: 100%;
+      padding: 16px 22px;
+      font-size: 1.05rem;
+      border-radius: 12px;
+      background: linear-gradient(135deg, var(--accent), var(--cyan));
+      color: #fff;
+      font-weight: 700;
+      box-shadow: 0 8px 28px var(--accent-glow);
+    }
+    .btn-generate:hover:not(:disabled) {
+      filter: brightness(1.08);
+      transform: translateY(-1px);
+    }
+
+    .btn-sm { padding: 6px 11px; font-size: 0.8rem; border-radius: 8px; }
+
+    /* Nav Tabs (Mobile & Desktop friendly) */
+    .tabs {
+      display: inline-flex;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 4px;
+      margin-bottom: 20px;
+    }
+    .tab-btn {
+      padding: 8px 18px;
+      border-radius: 9px;
+      background: transparent;
+      color: var(--text-muted);
+      font-weight: 600;
+      font-size: 0.9rem;
+    }
+    .tab-btn.active {
+      background: var(--accent);
+      color: #fff;
+    }
+
+    /* Grid Layout */
+    .studio-grid {
+      display: grid;
+      grid-template-columns: 380px 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+    @media (max-width: 900px) {
+      .studio-grid { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+    }
+
+    .card-title {
+      font-size: 1.02rem;
+      font-weight: 700;
+      margin-bottom: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    /* Form Controls */
+    .field { margin-bottom: 16px; }
+    .field label {
+      display: block;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-bottom: 7px;
+    }
+
+    input[type="text"],
+    input[type="password"],
+    input[type="url"],
+    select,
+    textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 0.9rem;
+      outline: none;
+    }
+    input:focus, select:focus, textarea:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.2);
+    }
+
+    .chip-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+    }
+
+    .chip {
+      padding: 7px 12px;
+      border-radius: 999px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      font-size: 0.82rem;
+      font-weight: 500;
+    }
+    .chip:hover { border-color: #475569; color: var(--text); }
+    .chip.selected {
+      background: rgba(139, 92, 246, 0.2);
+      border-color: var(--accent);
+      color: #ddd6fe;
+      font-weight: 600;
+    }
+
+    /* Output Area */
+    .song-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 16px;
+    }
+
+    .song-title { font-size: 1.35rem; font-weight: 800; }
+    .song-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 6px;
+    }
+    .badge {
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 600;
+      background: var(--bg-elevated);
+      color: #cbd5e1;
+      border: 1px solid var(--border);
+    }
+
+    /* Synth Player */
+    .synth-bar {
+      background: linear-gradient(135deg, rgba(139, 92, 246, 0.12), rgba(6, 182, 212, 0.1));
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      margin-bottom: 18px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .synth-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .step-leds {
+      display: flex;
+      gap: 4px;
+      align-items: center;
+    }
+    .led {
+      width: 10px;
+      height: 18px;
+      border-radius: 3px;
+      background: var(--bg-elevated);
+      transition: background 0.08s;
+    }
+    .led.beat { background: #334155; }
+    .led.active { background: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
+
+    .prompt-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 18px;
+      font-size: 0.85rem;
+      color: #cbd5e1;
+    }
+    .prompt-box-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--cyan);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .lyrics-section {
+      margin-bottom: 16px;
+      padding: 12px 14px;
+      background: rgba(15, 23, 42, 0.65);
+      border-left: 3px solid var(--accent);
+      border-radius: 0 10px 10px 0;
+    }
+    .lyrics-section h4 {
+      font-size: 0.82rem;
+      color: #c4b5fd;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-bottom: 6px;
+    }
+    .lyrics-section pre {
+      font-family: inherit;
+      white-space: pre-wrap;
+      font-size: 0.94rem;
+      line-height: 1.7;
+      color: var(--text);
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 48px 20px;
+      color: var(--text-muted);
+    }
+    .empty-state .big-icon { font-size: 42px; margin-bottom: 10px; }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.78);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 100;
+    }
+    .modal-backdrop.open { display: flex; }
+
+    .modal {
+      width: 100%;
+      max-width: 520px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 22px;
+      max-height: 90vh;
+      overflow-y: auto;
+    }
+    .modal-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+    .modal-head h2 { font-size: 1.12rem; }
+
+    .helper-text {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      margin-top: 5px;
+    }
+    .helper-text a { color: var(--cyan); }
+
+    .alert {
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-size: 0.84rem;
+      margin-bottom: 14px;
+      display: none;
+    }
+    .alert.show { display: block; }
+    .alert.ok { background: rgba(16, 185, 129, 0.14); border: 1px solid var(--green); color: #a7f3d0; }
+    .alert.err { background: rgba(239, 68, 68, 0.14); border: 1px solid var(--red); color: #fecaca; }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <div class="brand-icon">🎵</div>
+        <div>
+          <h1>AI Music &amp; Lyrics Studio</h1>
+          <p>แต่งเนื้อเพลง คอร์ด และบีทสังเคราะห์ในคลิกเดียวด้วย Google Gemini Pro</p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <div class="status-pill" id="apiStatusPill">
+          <span class="dot" id="apiStatusDot"></span>
+          <span id="apiStatusText">ยังไม่ได้ใส่ API Key</span>
+        </div>
+        <button class="btn" id="openSettingsBtn">⚙️ ตั้งค่า Gemini AI</button>
+      </div>
+    </header>
+
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="studio">🎛️ Stylist &amp; สร้างเพลง</button>
+      <button class="tab-btn" data-tab="guide">📖 วิธีใส่ API Key &amp; Deploy</button>
+    </div>
+
+    <!-- Main Studio View -->
+    <div id="tab-studio" class="studio-grid">
+      <!-- Left: Stylist Panel -->
+      <section class="card">
+        <div class="card-title">
+          <span>🎨 หน้า Stylist ปรับแต่งเพลง</span>
+          <button class="btn btn-sm" id="randomizeBtn">🎲 สุ่ม</button>
+        </div>
+
+        <div class="field">
+          <label>ภาษาเนื้อร้อง (Language)</label>
+          <div class="chip-group" data-group="language">
+            <button type="button" class="chip selected" data-value="ภาษาไทย">ไทย</button>
+            <button type="button" class="chip" data-value="ภาษาอังกฤษ (English)">อังกฤษ</button>
+            <button type="button" class="chip" data-value="ผสมไทย-อังกฤษ (Thai + English)">ผสมไทย-อังกฤษ</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <label>แนวเพลง (Genre)</label>
+          <div class="chip-group" data-group="genre">
+            <button type="button" class="chip selected" data-value="T-Pop / Modern Pop">Pop / T-Pop</button>
+            <button type="button" class="chip" data-value="R&B / Soul">R&amp;B</button>
+            <button type="button" class="chip" data-value="Lo-Fi Chill">Lo-Fi</button>
+            <button type="button" class="chip" data-value="Hip-Hop / Trap">Hip-Hop / Trap</button>
+            <button type="button" class="chip" data-value="Indie Rock">Indie Rock</button>
+            <button type="button" class="chip" data-value="Synthwave / Retro 80s">Synthwave</button>
+            <button type="button" class="chip" data-value="Acoustic Folk">Acoustic</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <label>สไตล์บีท (Beat Style)</label>
+          <div class="chip-group" data-group="beat">
+            <button type="button" class="chip selected" data-value="Lo-Fi Vinyl Groove">Lo-Fi Vinyl</button>
+            <button type="button" class="chip" data-value="808 Trap Hi-Hat Rolls">808 Trap</button>
+            <button type="button" class="chip" data-value="Boom Bap Classic">Boom Bap</button>
+            <button type="button" class="chip" data-value="Four-on-the-Floor Dance">Four-on-the-Floor</button>
+            <button type="button" class="chip" data-value="Acoustic Percussive">Acoustic Groove</button>
+            <button type="button" class="chip" data-value="Synthwave Driving Bass">Synthwave Pulse</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <label>ความเร็วเพลง (Tempo)</label>
+          <div class="chip-group" data-group="tempo">
+            <button type="button" class="chip" data-value="Slow (72 BPM)">เพลงช้า (72 BPM)</button>
+            <button type="button" class="chip selected" data-value="Medium (98 BPM)">ปานกลาง (98 BPM)</button>
+            <button type="button" class="chip" data-value="Fast (126 BPM)">เพลงเร็ว (126 BPM)</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <label>หัวข้อ / อารมณ์เพลง (Topic / Mood)</label>
+          <input type="text" id="topicInput" placeholder="เช่น ฝนตกตอนดึก คิดถึงคนเก่า, สู้เพื่อฝัน..." value="คืนฝนตกที่คิดถึงใครบางคน" />
+          <div class="chip-group" style="margin-top:8px" id="moodPresets">
+            <button type="button" class="chip" data-mood="อกหัก เศร้าแต่สวยงาม">💔 อกหัก</button>
+            <button type="button" class="chip" data-mood="แอบรัก เขินๆ สดใส">💖 แอบรัก</button>
+            <button type="button" class="chip" data-mood="ชิลๆ ขับรถตอนกลางคืน">🌙 ชิลกลางคืน</button>
+            <button type="button" class="chip" data-mood="ให้กำลังใจ สู้ชีวิต">🔥 สู้ชีวิต</button>
+          </div>
+        </div>
+
+        <button class="btn-generate" id="generateBtn">
+          ✨ กดปุ่มเดียว สร้างเพลงทันที
+        </button>
+        <p class="helper-text" style="text-align:center; margin-top:8px;">
+          ใช้โมเดล: <strong id="activeModelLabel">gemini-2.5-pro</strong>
+        </p>
+      </section>
+
+      <!-- Right: Generator Output & Synth -->
+      <section class="card" id="outputCard">
+        <div id="outputAlert" class="alert"></div>
+
+        <div id="emptyState" class="empty-state">
+          <div class="big-icon">🎹</div>
+          <h3>พร้อมสร้างเพลงใหม่ของคุณแล้ว</h3>
+          <p style="margin-top:6px; font-size:0.9rem;">
+            เลือกสไตล์ในหน้า Stylist ด้านซ้าย ใส่ <strong>Gemini API Key</strong> ที่ปุ่มตั้งค่ามุมขวาบน<br />
+            แล้วกดปุ่ม <strong>"สร้างเพลงทันที"</strong> หรือกด Play Synth เพื่อลองฟังบีทได้เลย
+          </p>
+          <div style="margin-top:18px; display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
+            <button class="btn btn-primary" id="quickSettingsBtn">🔑 ใส่ Gemini API Key</button>
+            <button class="btn" id="demoSongBtn">🎧 ลองสร้างเพลงตัวอย่าง (ไม่ต้องใช้ Key)</button>
+          </div>
+        </div>
+
+        <div id="songResult" class="hidden">
+          <div class="song-header">
+            <div>
+              <div class="song-title" id="resTitle">-</div>
+              <div class="song-meta" id="resMeta"></div>
+            </div>
+            <div style="display:flex; gap:8px;">
+              <button class="btn btn-sm" id="copyLyricsBtn">📋 คัดลอกเนื้อเพลง</button>
+            </div>
+          </div>
+
+          <!-- Web Audio Synth Player -->
+          <div class="synth-bar">
+            <div class="synth-controls">
+              <button class="btn btn-primary btn-sm" id="playSynthBtn">▶️ Play Synth</button>
+              <span style="font-size:0.84rem; color:var(--text-muted);">
+                <strong id="synthBpmLabel">98</strong> BPM · <span id="synthChordLabel">-</span>
+              </span>
+            </div>
+            <div class="step-leds" id="stepLeds"></div>
+          </div>
+
+          <!-- Style Prompt for Lyria / Suno -->
+          <div class="prompt-box">
+            <div class="prompt-box-head">
+              <span>Style Prompt (นำไปใช้ต่อใน Lyria / Google Flow / Suno)</span>
+              <button class="btn btn-sm" id="copyPromptBtn">Copy</button>
+            </div>
+            <div id="resPrompt">-</div>
+          </div>
+
+          <!-- Lyrics & Chords -->
+          <div id="resLyrics"></div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Guide Tab -->
+    <div id="tab-guide" class="card hidden">
+      <h2 style="margin-bottom:12px;">📖 วิธีขอ Gemini Pro API Key และนำแอปขึ้นเว็บฟรี</h2>
+      <ol style="padding-left:20px; display:grid; gap:10px; color:#cbd5e1; font-size:0.94rem;">
+        <li>เข้าไปที่ <a href="https://aistudio.google.com/" target="_blank" rel="noopener" style="color:var(--cyan);">https://aistudio.google.com/</a> และล็อกอินด้วยบัญชี Google</li>
+        <li>กดเมนู <strong>Get API key</strong> &gt; <strong>Create API key</strong> แล้วคัดลอกรหัส (ขึ้นต้นด้วย <code>AIza...</code>)</li>
+        <li>กลับมายังแอปนี้ กดปุ่ม <strong>⚙️ ตั้งค่า Gemini AI</strong> มุมขวาบน วาง API Key เลือกโมเดล (เช่น <code>gemini-2.5-pro</code> หรือ <code>gemini-2.5-flash</code>) แล้วกด <strong>ทดสอบการเชื่อมต่อ</strong></li>
+        <li><strong>วิธีนำขึ้นเว็บฟรี:</strong> กดปุ่ม <strong>📥 ดาวน์โหลดไฟล์แอป (index.html)</strong> ในหน้าตั้งค่า แล้วลากไปวางใน <a href="https://app.netlify.com/drop" target="_blank" rel="noopener" style="color:var(--cyan);">Netlify Drop</a> หรืออัปโหลดขึ้น GitHub Pages ได้ทันที</li>
+        <li><strong>ความปลอดภัย:</strong> API Key จะถูกบันทึกไว้ใน <code>localStorage</code> บนเบราว์เซอร์ของคุณเท่านั้น หากต้องการเปิดให้สาธารณะใช้งานโดยไม่ให้คนอื่นกรอก Key เอง ให้สลับไปใช้โหมด <strong>Backend Proxy</strong></li>
+      </ol>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div class="modal-backdrop" id="settingsModal">
+    <div class="modal">
+      <div class="modal-head">
+        <h2>⚙️ ตั้งค่า Google Gemini AI</h2>
+        <button class="btn btn-sm" id="closeSettingsBtn">✕</button>
+      </div>
+
+      <div id="settingsAlert" class="alert"></div>
+
+      <div class="field">
+        <label>โหมดการเชื่อมต่อ (Connection Mode)</label>
+        <select id="connModeSelect">
+          <option value="direct">Direct API Key (เก็บ Key ในเครื่องส่วนตัว)</option>
+          <option value="proxy">Backend Proxy URL (สำหรับเว็บสาธารณะ)</option>
+        </select>
+      </div>
+
+      <div class="field" id="apiKeyField">
+        <label>Google Gemini API Key</label>
+        <input type="password" id="apiKeyInput" placeholder="AIzaSy..." autocomplete="off" />
+        <p class="helper-text">
+          ขอ Key ฟรีได้ที่ <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a> (บันทึกเฉพาะในเครื่องนี้)
+        </p>
+      </div>
+
+      <div class="field hidden" id="proxyUrlField">
+        <label>Backend Proxy Endpoint URL</label>
+        <input type="url" id="proxyUrlInput" placeholder="https://your-worker.workers.dev/generate" />
+      </div>
+
+      <div class="field">
+        <label>โมเดล Gemini (Model)</label>
+        <select id="modelSelect">
+          <option value="gemini-2.5-pro">Gemini 2.5 Pro (แนะนำ — แต่งเพลงและคอร์ดละเอียด)</option>
+          <option value="gemini-2.5-flash">Gemini 2.5 Flash (เร็ว &amp; ประหยัดโควตา)</option>
+          <option value="gemini-2.0-flash">Gemini 2.0 Flash</option>
+        </select>
+      </div>
+
+      <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:18px;">
+        <button class="btn btn-primary" id="saveSettingsBtn">💾 บันทึกการตั้งค่า</button>
+        <button class="btn" id="testApiBtn">🔌 ทดสอบการเชื่อมต่อ</button>
+        <button class="btn" id="downloadHtmlBtn">📥 ดาวน์โหลดไฟล์แอป (index.html)</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ---------- State & Storage ----------
+    const STORAGE_KEY = "ai_music_studio_config_v1";
+    const state = {
+      language: "ภาษาไทย",
+      genre: "T-Pop / Modern Pop",
+      beat: "Lo-Fi Vinyl Groove",
+      tempo: "Medium (98 BPM)",
+      bpm: 98,
+      currentSong: null,
+      config: {
+        mode: "direct",
+        apiKey: "",
+        proxyUrl: "",
+        model: "gemini-2.5-pro"
+      }
+    };
+
+    function loadConfig() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) Object.assign(state.config, JSON.parse(raw));
+      } catch (_) {}
+      syncConfigUI();
+    }
+
+    function saveConfig() {
+      state.config.mode = document.getElementById("connModeSelect").value;
+      state.config.apiKey = document.getElementById("apiKeyInput").value.trim();
+      state.config.proxyUrl = document.getElementById("proxyUrlInput").value.trim();
+      state.config.model = document.getElementById("modelSelect").value;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state.config));
+      syncConfigUI();
+    }
+
+    function syncConfigUI() {
+      document.getElementById("connModeSelect").value = state.config.mode;
+      document.getElementById("apiKeyInput").value = state.config.apiKey;
+      document.getElementById("proxyUrlInput").value = state.config.proxyUrl;
+      document.getElementById("modelSelect").value = state.config.model;
+      document.getElementById("activeModelLabel").textContent = state.config.model;
+
+      const isProxy = state.config.mode === "proxy";
+      document.getElementById("apiKeyField").classList.toggle("hidden", isProxy);
+      document.getElementById("proxyUrlField").classList.toggle("hidden", !isProxy);
+
+      const dot = document.getElementById("apiStatusDot");
+      const txt = document.getElementById("apiStatusText");
+      dot.classList.remove("ok", "err");
+
+      if (isProxy && state.config.proxyUrl) {
+        dot.classList.add("ok");
+        txt.textContent = "พร้อมใช้งาน (Proxy)";
+      } else if (!isProxy && state.config.apiKey) {
+        dot.classList.add("ok");
+        txt.textContent = `พร้อมใช้งาน (${state.config.model})`;
+      } else {
+        txt.textContent = "ยังไม่ได้ใส่ API Key";
+      }
+    }
+
+    // ---------- Tabs & Chips ----------
+    document.querySelectorAll(".tab-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        const target = btn.dataset.tab;
+        document.getElementById("tab-studio").classList.toggle("hidden", target !== "studio");
+        document.getElementById("tab-guide").classList.toggle("hidden", target !== "guide");
+      });
+    });
+
+    document.querySelectorAll(".chip-group[data-group]").forEach(group => {
+      const key = group.dataset.group;
+      group.querySelectorAll(".chip").forEach(chip => {
+        chip.addEventListener("click", () => {
+          group.querySelectorAll(".chip").forEach(c => c.classList.remove("selected"));
+          chip.classList.add("selected");
+          state[key] = chip.dataset.value;
+          if (key === "tempo") {
+            const match = chip.dataset.value.match(/(\d+)\s*BPM/);
+            if (match) state.bpm = parseInt(match[1], 10);
+          }
+        });
+      });
+    });
+
+    document.querySelectorAll("#moodPresets .chip").forEach(chip => {
+      chip.addEventListener("click", () => {
+        document.getElementById("topicInput").value = chip.dataset.mood;
+      });
+    });
+
+    document.getElementById("randomizeBtn").addEventListener("click", () => {
+      document.querySelectorAll(".chip-group[data-group]").forEach(group => {
+        const chips = Array.from(group.querySelectorAll(".chip"));
+        const pick = chips[Math.floor(Math.random() * chips.length)];
+        pick.click();
+      });
+    });
+
+    // ---------- Modal ----------
+    const modal = document.getElementById("settingsModal");
+    const openModal = () => {
+      document.getElementById("settingsAlert").classList.remove("show");
+      modal.classList.add("open");
+    };
+    const closeModal = () => modal.classList.remove("open");
+
+    document.getElementById("openSettingsBtn").addEventListener("click", openModal);
+    document.getElementById("quickSettingsBtn").addEventListener("click", openModal);
+    document.getElementById("closeSettingsBtn").addEventListener("click", closeModal);
+    modal.addEventListener("click", e => { if (e.target === modal) closeModal(); });
+    document.getElementById("connModeSelect").addEventListener("change", () => {
+      const isProxy = document.getElementById("connModeSelect").value === "proxy";
+      document.getElementById("apiKeyField").classList.toggle("hidden", isProxy);
+      document.getElementById("proxyUrlField").classList.toggle("hidden", !isProxy);
+    });
+
+    function showAlert(elId, msg, isOk) {
+      const el = document.getElementById(elId);
+      el.textContent = msg;
+      el.className = `alert show ${isOk ? "ok" : "err"}`;
+    }
+
+    document.getElementById("saveSettingsBtn").addEventListener("click", () => {
+      saveConfig();
+      showAlert("settingsAlert", "บันทึกการตั้งค่าเรียบร้อยแล้ว", true);
+    });
+
+    // ---------- Gemini API Caller ----------
+    async function callGemini(promptText) {
+      const { mode, apiKey, proxyUrl, model } = state.config;
+      const body = {
+        contents: [{ role: "user", parts: [{ text: promptText }] }],
+        generationConfig: {
+          temperature: 0.9,
+          responseMimeType: "application/json"
+        }
+      };
+
+      let url = "";
+      if (mode === "proxy") {
+        if (!proxyUrl) throw new Error("กรุณาใส่ Backend Proxy URL ในหน้าตั้งค่า");
+        url = proxyUrl;
+      } else {
+        if (!apiKey) throw new Error("กรุณาใส่ Google Gemini API Key ในหน้าตั้งค่าก่อนสร้างเพลง");
+        url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      }
+
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        const errMsg = data?.error?.message || `HTTP ${res.status}`;
+        throw new Error(errMsg);
+      }
+
+      const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (!text) throw new Error("ไม่ได้รับข้อมูลตอบกลับจาก Gemini");
+      return JSON.parse(text);
+    }
+
+    document.getElementById("testApiBtn").addEventListener("click", async () => {
+      saveConfig();
+      const btn = document.getElementById("testApiBtn");
+      btn.disabled = true;
+      btn.textContent = "กำลังทดสอบ...";
+      try {
+        const result = await callGemini('Return JSON exactly: {"status":"ok","message":"connected"}');
+        if (result) {
+          showAlert("settingsAlert", `เชื่อมต่อ ${state.config.model} สำเร็จ!`, true);
+        }
+      } catch (err) {
+        document.getElementById("apiStatusDot").classList.remove("ok");
+        document.getElementById("apiStatusDot").classList.add("err");
+        showAlert("settingsAlert", `เชื่อมต่อไม่สำเร็จ: ${err.message}`, false);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "🔌 ทดสอบการเชื่อมต่อ";
+      }
+    });
+
+    // ---------- Generate Song ----------
+    document.getElementById("generateBtn").addEventListener("click", async () => {
+      const btn = document.getElementById("generateBtn");
+      const topic = document.getElementById("topicInput").value.trim() || "ความทรงจำในคืนฝนตก";
+      document.getElementById("outputAlert").classList.remove("show");
+
+      btn.disabled = true;
+      btn.textContent = "⏳ กำลังแต่งเพลงด้วย Gemini...";
+
+      const prompt = `You are a professional music producer and songwriter.
+Create an original song based on these Stylist parameters:
+- Lyrics Language: ${state.language}
+- Genre: ${state.genre}
+- Beat Style: ${state.beat}
+- Tempo: ${state.tempo} (around ${state.bpm} BPM)
+- Topic / Mood: ${topic}
+
+Return ONLY valid JSON with this exact schema:
+{
+  "title": "Song title",
+  "key": "Musical key e.g. C Major or A Minor",
+  "bpm": ${state.bpm},
+  "stylePrompt": "Detailed English prompt for AI audio generators like Lyria or Suno describing instruments, vocals, mood, and mix",
+  "chords": [
+    { "name": "Am7", "notes": [57, 60, 64, 67] },
+    { "name": "Fmaj7", "notes": [53, 57, 60, 64] },
+    { "name": "C", "notes": [60, 64, 67, 72] },
+    { "name": "G", "notes": [55, 59, 62, 67] }
+  ],
+  "sections": [
+    { "label": "Verse 1", "content": "Lyrics with chords above or inline like [Am7] ..." },
+    { "label": "Pre-Chorus", "content": "..." },
+    { "label": "Chorus", "content": "..." },
+    { "label": "Verse 2", "content": "..." },
+    { "label": "Bridge", "content": "..." },
+    { "label": "Outro", "content": "..." }
+  ]
+}
+Note: MIDI note numbers in "chords" must be integers between 48 and 76.`;
+
+      try {
+        const song = await callGemini(prompt);
+        renderSong(song);
+      } catch (err) {
+        showAlert("outputAlert", `เกิดข้อผิดพลาด: ${err.message}`, false);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "✨ กดปุ่มเดียว สร้างเพลงทันที";
+      }
+    });
+
+    document.getElementById("demoSongBtn").addEventListener("click", () => {
+      renderSong({
+        title: "เสียงฝนในความทรงจำ (Demo)",
+        key: "A Minor",
+        bpm: state.bpm,
+        stylePrompt: `${state.genre}, ${state.beat}, ${state.bpm} BPM, warm Rhodes electric piano, deep sub-bass, atmospheric vinyl crackle, emotional vocals`,
+        chords: [
+          { name: "Am7", notes: [57, 60, 64, 67] },
+          { name: "Fmaj7", notes: [53, 57, 60, 64] },
+          { name: "Cmaj7", notes: [60, 64, 67, 71] },
+          { name: "G6", notes: [55, 59, 62, 64] }
+        ],
+        sections: [
+          { label: "Verse 1", content: "[Am7] หยดฝนโปรยปรายลงบนหน้าต่าง [Fmaj7]\n[Cmaj7] แสงไฟเมืองยังส่องสว่างเหมือนเดิม [G6]" },
+          { label: "Chorus", content: "[Am7] ต่อให้เวลาจะหมุนไปไกลเท่าไร [Fmaj7]\n[Cmaj7] เสียงเพลงนี้ยังพาเธอกลับมาในใจ [G6]" }
+        ]
+      });
+    });
+
+    function renderSong(song) {
+      state.currentSong = song;
+      stopSynth();
+
+      document.getElementById("emptyState").classList.add("hidden");
+      document.getElementById("songResult").classList.remove("hidden");
+
+      document.getElementById("resTitle").textContent = song.title || "Untitled Song";
+      document.getElementById("resMeta").innerHTML = `
+        <span class="badge">${state.genre}</span>
+        <span class="badge">${state.beat}</span>
+        <span class="badge">Key: ${song.key || "C Major"}</span>
+        <span class="badge">${song.bpm || state.bpm} BPM</span>
+      `;
+      document.getElementById("resPrompt").textContent = song.stylePrompt || "";
+      document.getElementById("synthBpmLabel").textContent = song.bpm || state.bpm;
+
+      const lyricsEl = document.getElementById("resLyrics");
+      lyricsEl.innerHTML = "";
+      (song.sections || []).forEach(sec => {
+        const div = document.createElement("div");
+        div.className = "lyrics-section";
+        const h4 = document.createElement("h4");
+        h4.textContent = sec.label || "Section";
+        const pre = document.createElement("pre");
+        pre.textContent = sec.content || "";
+        div.append(h4, pre);
+        lyricsEl.appendChild(div);
+      });
+    }
+
+    document.getElementById("copyPromptBtn").addEventListener("click", () => {
+      if (!state.currentSong?.stylePrompt) return;
+      navigator.clipboard.writeText(state.currentSong.stylePrompt);
+      document.getElementById("copyPromptBtn").textContent = "Copied!";
+      setTimeout(() => document.getElementById("copyPromptBtn").textContent = "Copy", 1400);
+    });
+
+    document.getElementById("copyLyricsBtn").addEventListener("click", () => {
+      if (!state.currentSong) return;
+      const text = `${state.currentSong.title}\n\n` +
+        (state.currentSong.sections || []).map(s => `[${s.label}]\n${s.content}`).join("\n\n");
+      navigator.clipboard.writeText(text);
+      document.getElementById("copyLyricsBtn").textContent = "✅ คัดลอกแล้ว";
+      setTimeout(() => document.getElementById("copyLyricsBtn").textContent = "📋 คัดลอกเนื้อเพลง", 1400);
+    });
+
+    // ---------- Web Audio API Synth Engine ----------
+    let audioCtx = null;
+    let synthTimer = null;
+    let currentStep = 0;
+
+    const ledsContainer = document.getElementById("stepLeds");
+    for (let i = 0; i < 16; i++) {
+      const led = document.createElement("div");
+      led.className = "led" + (i % 4 === 0 ? " beat" : "");
+      ledsContainer.appendChild(led);
+    }
+
+    function midiToFreq(m) {
+      return 440 * Math.pow(2, (m - 69) / 12);
+    }
+
+    function playKick(ctx, time) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(140, time);
+      osc.frequency.exponentialRampToValueAtTime(38, time + 0.14);
+      gain.gain.setValueAtTime(0.6, time);
+      gain.gain.exponentialRampToValueAtTime(0.001, time + 0.22);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(time);
+      osc.stop(time + 0.24);
+    }
+
+    function playHat(ctx, time, open = false) {
+      const bufferSize = ctx.sampleRate * (open ? 0.12 : 0.04);
+      const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+      const noise = ctx.createBufferSource();
+      noise.buffer = buffer;
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = "highpass";
+      filter.frequency.value = 7000;
+
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.14, time);
+      gain.gain.exponentialRampToValueAtTime(0.001, time + (open ? 0.11 : 0.035));
+
+      noise.connect(filter).connect(gain).connect(ctx.destination);
+      noise.start(time);
+    }
+
+    function playSnare(ctx, time) {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(185, time);
+      g.gain.setValueAtTime(0.25, time);
+      g.gain.exponentialRampToValueAtTime(0.001, time + 0.12);
+      osc.connect(g).connect(ctx.destination);
+      osc.start(time);
+      osc.stop(time + 0.13);
+      playHat(ctx, time, true);
+    }
+
+    function playChord(ctx, time, notes, dur) {
+      notes.forEach(n => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = state.genre.includes("Synth") ? "sawtooth" : "triangle";
+        osc.frequency.value = midiToFreq(n);
+
+        const filter = ctx.createBiquadFilter();
+        filter.type = "lowpass";
+        filter.frequency.value = 1400;
+
+        gain.gain.setValueAtTime(0.001, time);
+        gain.gain.linearRampToValueAtTime(0.08, time + 0.04);
+        gain.gain.exponentialRampToValueAtTime(0.001, time + dur);
+
+        osc.connect(filter).connect(gain).connect(ctx.destination);
+        osc.start(time);
+        osc.stop(time + dur + 0.02);
+      });
+    }
+
+    function stopSynth() {
+      if (synthTimer) {
+        clearInterval(synthTimer);
+        synthTimer = null;
+      }
+      document.getElementById("playSynthBtn").textContent = "▶️ Play Synth";
+      document.querySelectorAll("#stepLeds .led").forEach(l => l.classList.remove("active"));
+    }
+
+    document.getElementById("playSynthBtn").addEventListener("click", () => {
+      if (synthTimer) {
+        stopSynth();
+        return;
+      }
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+
+      const song = state.currentSong;
+      const bpm = song?.bpm || state.bpm || 98;
+      const chords = song?.chords?.length ? song.chords : [{ name: "Am7", notes: [57, 60, 64, 67] }];
+      const stepMs = (60 / bpm / 4) * 1000;
+      let barIndex = 0;
+      currentStep = 0;
+
+      document.getElementById("playSynthBtn").textContent = "⏹️ Stop Synth";
+
+      synthTimer = setInterval(() => {
+        const now = audioCtx.currentTime;
+        const leds = document.querySelectorAll("#stepLeds .led");
+        leds.forEach((l, idx) => l.classList.toggle("active", idx === currentStep));
+
+        // Drum pattern based on beat style
+        const isFourOnFloor = state.beat.includes("Four-on-the-Floor") || state.beat.includes("Synthwave");
+        const isTrap = state.beat.includes("Trap");
+
+        if (isFourOnFloor) {
+          if (currentStep % 4 === 0) playKick(audioCtx, now);
+          if (currentStep === 4 || currentStep === 12) playSnare(audioCtx, now);
+          if (currentStep % 2 === 1) playHat(audioCtx, now);
+        } else if (isTrap) {
+          if (currentStep === 0 || currentStep === 6 || currentStep === 10) playKick(audioCtx, now);
+          if (currentStep === 8) playSnare(audioCtx, now);
+          if (currentStep % 2 === 0 || currentStep === 13 || currentStep === 15) playHat(audioCtx, now);
+        } else {
+          if (currentStep === 0 || currentStep === 7 || currentStep === 10) playKick(audioCtx, now);
+          if (currentStep === 4 || currentStep === 12) playSnare(audioCtx, now);
+          if (currentStep % 2 === 0) playHat(audioCtx, now);
+        }
+
+        // Chord at bar start
+        if (currentStep === 0) {
+          const chord = chords[barIndex % chords.length];
+          document.getElementById("synthChordLabel").textContent = chord.name || "-";
+          playChord(audioCtx, now, chord.notes || [60, 64, 67], (stepMs * 14) / 1000);
+          barIndex++;
+        }
+
+        currentStep = (currentStep + 1) % 16;
+      }, stepMs);
+    });
+
+    // ---------- Download Standalone HTML ----------
+    document.getElementById("downloadHtmlBtn").addEventListener("click", () => {
+      const html = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;
+      const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "index.html";
+      a.click();
+      URL.revokeObjectURL(a.href);
+    });
+
+    loadConfig();
+  </script>
+</body>
+</html>
