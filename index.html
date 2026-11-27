@@ -520,7 +520,7 @@
           ✨ กดปุ่มเดียว สร้างเพลงทันที
         </button>
         <p class="helper-text" style="text-align:center; margin-top:8px;">
-          ใช้โมเดล: <strong id="activeModelLabel">gemini-3.1-pro-preview</strong>
+          ใช้โมเดล: <strong id="activeModelLabel">gemini-3.8-flash</strong>
         </p>
       </section>
 
@@ -584,7 +584,7 @@
       <ol style="padding-left:20px; display:grid; gap:10px; color:#cbd5e1; font-size:0.94rem;">
         <li>เข้าไปที่ <a href="https://aistudio.google.com/" target="_blank" rel="noopener" style="color:var(--cyan);">https://aistudio.google.com/</a> และล็อกอินด้วยบัญชี Google</li>
         <li>กดเมนู <strong>Get API key</strong> &gt; <strong>Create API key</strong> แล้วคัดลอกรหัส (ขึ้นต้นด้วย <code>AIza...</code>)</li>
-        <li>กลับมายังแอปนี้ กดปุ่ม <strong>⚙️ ตั้งค่า Gemini AI</strong> มุมขวาบน วาง API Key เลือกโมเดล (เช่น <code>gemini-3.1-pro-preview</code> หรือ <code>gemini-2.5-flash</code>) แล้วกด <strong>ทดสอบการเชื่อมต่อ</strong></li>
+        <li>กลับมายังแอปนี้ กดปุ่ม <strong>⚙️ ตั้งค่า Gemini AI</strong> มุมขวาบน วาง API Key เลือกโมเดล (เช่น <code>gemini-3.8-flash</code> หรือ <code>gemini-3.1-pro-preview</code>) แล้วกด <strong>ทดสอบการเชื่อมต่อ</strong></li>
         <li><strong>วิธีนำขึ้นเว็บฟรี:</strong> กดปุ่ม <strong>📥 ดาวน์โหลดไฟล์แอป (index.html)</strong> ในหน้าตั้งค่า แล้วลากไปวางใน <a href="https://app.netlify.com/drop" target="_blank" rel="noopener" style="color:var(--cyan);">Netlify Drop</a> หรืออัปโหลดขึ้น GitHub Pages ได้ทันที</li>
         <li><strong>ความปลอดภัย:</strong> API Key จะถูกบันทึกไว้ใน <code>localStorage</code> บนเบราว์เซอร์ของคุณเท่านั้น หากต้องการเปิดให้สาธารณะใช้งานโดยไม่ให้คนอื่นกรอก Key เอง ให้สลับไปใช้โหมด <strong>Backend Proxy</strong></li>
       </ol>
@@ -625,10 +625,11 @@
       <div class="field">
         <label>โมเดล Gemini (Model)</label>
         <select id="modelSelect">
-          <option value="gemini-3.1-pro-preview">Gemini 3.1 Pro Preview (แนะนำ — ล่าสุด)</option>
-          <option value="gemini-2.5-flash">Gemini 2.5 Flash (เร็ว &amp; ประหยัดโควตา)</option>
-          <option value="gemini-2.0-flash">Gemini 2.0 Flash</option>
+          <option value="gemini-3.8-flash">Gemini 3.8 Flash (แนะนำ — ฟรี &amp; รวดเร็ว)</option>
+          <option value="gemini-3.1-pro-preview">Gemini 3.1 Pro Preview (ต้องเปิด Billing)</option>
+          <option value="custom">กำหนดชื่อโมเดลเอง (Custom)</option>
         </select>
+        <input type="text" id="customModelInput" class="hidden" style="margin-top:8px;" placeholder="เช่น gemini-3.8-flash" />
       </div>
 
       <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:18px;">
@@ -653,16 +654,18 @@
         mode: "direct",
         apiKey: "",
         proxyUrl: "",
-        model: "gemini-3.1-pro-preview"
+        model: "gemini-3.8-flash"
       }
     };
+
+    const DEPRECATED_MODELS = new Set(["gemini-2.5-pro", "gemini-2.5-flash", "gemini-2.0-flash"]);
 
     function loadConfig() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
         if (raw) Object.assign(state.config, JSON.parse(raw));
-        if (state.config.model === "gemini-2.5-pro") {
-          state.config.model = "gemini-3.1-pro-preview";
+        if (DEPRECATED_MODELS.has(state.config.model)) {
+          state.config.model = "gemini-3.8-flash";
         }
       } catch (_) {}
       syncConfigUI();
@@ -672,7 +675,9 @@
       state.config.mode = document.getElementById("connModeSelect").value;
       state.config.apiKey = document.getElementById("apiKeyInput").value.trim();
       state.config.proxyUrl = document.getElementById("proxyUrlInput").value.trim();
-      state.config.model = document.getElementById("modelSelect").value;
+      const sel = document.getElementById("modelSelect").value;
+      const custom = document.getElementById("customModelInput").value.trim();
+      state.config.model = sel === "custom" ? (custom || "gemini-3.8-flash") : sel;
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state.config));
       syncConfigUI();
     }
@@ -681,7 +686,17 @@
       document.getElementById("connModeSelect").value = state.config.mode;
       document.getElementById("apiKeyInput").value = state.config.apiKey;
       document.getElementById("proxyUrlInput").value = state.config.proxyUrl;
-      document.getElementById("modelSelect").value = state.config.model;
+      const selectEl = document.getElementById("modelSelect");
+      const customEl = document.getElementById("customModelInput");
+      const isPreset = Array.from(selectEl.options).some(o => o.value === state.config.model && o.value !== "custom");
+      if (isPreset) {
+        selectEl.value = state.config.model;
+        customEl.classList.add("hidden");
+      } else {
+        selectEl.value = "custom";
+        customEl.value = state.config.model;
+        customEl.classList.remove("hidden");
+      }
       document.getElementById("activeModelLabel").textContent = state.config.model;
 
       const isProxy = state.config.mode === "proxy";
@@ -759,6 +774,10 @@
       const isProxy = document.getElementById("connModeSelect").value === "proxy";
       document.getElementById("apiKeyField").classList.toggle("hidden", isProxy);
       document.getElementById("proxyUrlField").classList.toggle("hidden", !isProxy);
+    });
+    document.getElementById("modelSelect").addEventListener("change", () => {
+      const isCustom = document.getElementById("modelSelect").value === "custom";
+      document.getElementById("customModelInput").classList.toggle("hidden", !isCustom);
     });
 
     function showAlert(elId, msg, isOk) {
