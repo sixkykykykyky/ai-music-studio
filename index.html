@@ -623,13 +623,18 @@
       </div>
 
       <div class="field">
-        <label>โมเดล Gemini (Model)</label>
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:7px;">
+          <label style="margin-bottom:0;">โมเดล Gemini (Model)</label>
+          <button type="button" class="btn btn-sm" id="fetchModelsBtn">🔍 ดึงรายชื่อโมเดลที่ใช้ได้</button>
+        </div>
         <select id="modelSelect">
           <option value="gemini-3.8-flash">Gemini 3.8 Flash (แนะนำ — ฟรี &amp; รวดเร็ว)</option>
+          <option value="gemini-3.8-flash-lite">Gemini 3.8 Flash Lite (เบา &amp; คิวว่างกว่า)</option>
+          <option value="gemini-3-flash-preview">Gemini 3 Flash Preview</option>
           <option value="gemini-3.1-pro-preview">Gemini 3.1 Pro Preview (ต้องเปิด Billing)</option>
           <option value="custom">กำหนดชื่อโมเดลเอง (Custom)</option>
         </select>
-        <input type="text" id="customModelInput" class="hidden" style="margin-top:8px;" placeholder="เช่น gemini-3.8-flash" />
+        <input type="text" id="customModelInput" class="hidden" style="margin-top:8px;" placeholder="เช่น gemini-3.8-flash-lite" />
       </div>
 
       <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:18px;">
@@ -811,22 +816,75 @@
         url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
       }
 
-      const res = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body)
-      });
+      const maxAttempts = 3;
+      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body)
+        });
 
-      const data = await res.json();
-      if (!res.ok) {
+        const data = await res.json();
+        if (res.ok) {
+          const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (!text) throw new Error("ไม่ได้รับข้อมูลตอบกลับจาก Gemini");
+          return JSON.parse(text);
+        }
+
         const errMsg = data?.error?.message || `HTTP ${res.status}`;
+        const isTransient = res.status === 503 || /high demand|overloaded|unavailable/i.test(errMsg);
+        if (isTransient && attempt < maxAttempts) {
+          await new Promise(r => setTimeout(r, 1500));
+          continue;
+        }
         throw new Error(errMsg);
       }
-
-      const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-      if (!text) throw new Error("ไม่ได้รับข้อมูลตอบกลับจาก Gemini");
-      return JSON.parse(text);
     }
+
+    document.getElementById("fetchModelsBtn").addEventListener("click", async () => {
+      saveConfig();
+      const apiKey = state.config.apiKey;
+      if (!apiKey) {
+        showAlert("settingsAlert", "กรุณาวาง API Key ก่อนกดดึงรายชื่อโมเดล", false);
+        return;
+      }
+      const btn = document.getElementById("fetchModelsBtn");
+      btn.disabled = true;
+      btn.textContent = "กำลังดึง...";
+      try {
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data?.error?.message || `HTTP ${res.status}`);
+        const models = (data.models || [])
+          .filter(m => (m.supportedGenerationMethods || []).includes("generateContent") && m.name.includes("gemini"))
+          .map(m => m.name.replace(/^models\//, ""));
+        if (!models.length) throw new Error("ไม่พบโมเดลที่รองรับ generateContent");
+
+        const selectEl = document.getElementById("modelSelect");
+        selectEl.innerHTML = "";
+        models.forEach(id => {
+          const opt = document.createElement("option");
+          opt.value = id;
+          opt.textContent = id;
+          selectEl.appendChild(opt);
+        });
+        const customOpt = document.createElement("option");
+        customOpt.value = "custom";
+        customOpt.textContent = "กำหนดชื่อโมเดลเอง (Custom)";
+        selectEl.appendChild(customOpt);
+
+        const preferred = models.find(m => m.includes("flash")) || models[0];
+        selectEl.value = preferred;
+        document.getElementById("customModelInput").classList.add("hidden");
+        saveConfig();
+        showAlert("settingsAlert", `ดึงรายชื่อโมเดลสำเร็จ (${models.length} รุ่น) — เลือก "${preferred}" ให้แล้ว`, true);
+      } catch (err) {
+        showAlert("settingsAlert", `ดึงรายชื่อไม่สำเร็จ: ${err.message}`, false);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "🔍 ดึงรายชื่อโมเดลที่ใช้ได้";
+      }
+    });
 
     document.getElementById("testApiBtn").addEventListener("click", async () => {
       saveConfig();
