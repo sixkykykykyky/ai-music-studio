@@ -520,7 +520,7 @@
           ✨ กดปุ่มเดียว สร้างเพลงทันที
         </button>
         <p class="helper-text" style="text-align:center; margin-top:8px;">
-          ใช้โมเดล: <strong id="activeModelLabel">gemini-2.5-pro</strong>
+          ใช้โมเดล: <strong id="activeModelLabel">gemini-3.1-pro-preview</strong>
         </p>
       </section>
 
@@ -584,7 +584,7 @@
       <ol style="padding-left:20px; display:grid; gap:10px; color:#cbd5e1; font-size:0.94rem;">
         <li>เข้าไปที่ <a href="https://aistudio.google.com/" target="_blank" rel="noopener" style="color:var(--cyan);">https://aistudio.google.com/</a> และล็อกอินด้วยบัญชี Google</li>
         <li>กดเมนู <strong>Get API key</strong> &gt; <strong>Create API key</strong> แล้วคัดลอกรหัส (ขึ้นต้นด้วย <code>AIza...</code>)</li>
-        <li>กลับมายังแอปนี้ กดปุ่ม <strong>⚙️ ตั้งค่า Gemini AI</strong> มุมขวาบน วาง API Key เลือกโมเดล (เช่น <code>gemini-2.5-pro</code> หรือ <code>gemini-2.5-flash</code>) แล้วกด <strong>ทดสอบการเชื่อมต่อ</strong></li>
+        <li>กลับมายังแอปนี้ กดปุ่ม <strong>⚙️ ตั้งค่า Gemini AI</strong> มุมขวาบน วาง API Key เลือกโมเดล (เช่น <code>gemini-3.1-pro-preview</code> หรือ <code>gemini-2.5-flash</code>) แล้วกด <strong>ทดสอบการเชื่อมต่อ</strong></li>
         <li><strong>วิธีนำขึ้นเว็บฟรี:</strong> กดปุ่ม <strong>📥 ดาวน์โหลดไฟล์แอป (index.html)</strong> ในหน้าตั้งค่า แล้วลากไปวางใน <a href="https://app.netlify.com/drop" target="_blank" rel="noopener" style="color:var(--cyan);">Netlify Drop</a> หรืออัปโหลดขึ้น GitHub Pages ได้ทันที</li>
         <li><strong>ความปลอดภัย:</strong> API Key จะถูกบันทึกไว้ใน <code>localStorage</code> บนเบราว์เซอร์ของคุณเท่านั้น หากต้องการเปิดให้สาธารณะใช้งานโดยไม่ให้คนอื่นกรอก Key เอง ให้สลับไปใช้โหมด <strong>Backend Proxy</strong></li>
       </ol>
@@ -625,7 +625,7 @@
       <div class="field">
         <label>โมเดล Gemini (Model)</label>
         <select id="modelSelect">
-          <option value="gemini-2.5-pro">Gemini 2.5 Pro (แนะนำ — แต่งเพลงและคอร์ดละเอียด)</option>
+          <option value="gemini-3.1-pro-preview">Gemini 3.1 Pro Preview (แนะนำ — ล่าสุด)</option>
           <option value="gemini-2.5-flash">Gemini 2.5 Flash (เร็ว &amp; ประหยัดโควตา)</option>
           <option value="gemini-2.0-flash">Gemini 2.0 Flash</option>
         </select>
@@ -653,7 +653,7 @@
         mode: "direct",
         apiKey: "",
         proxyUrl: "",
-        model: "gemini-2.5-pro"
+        model: "gemini-3.1-pro-preview"
       }
     };
 
@@ -661,6 +661,9 @@
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
         if (raw) Object.assign(state.config, JSON.parse(raw));
+        if (state.config.model === "gemini-2.5-pro") {
+          state.config.model = "gemini-3.1-pro-preview";
+        }
       } catch (_) {}
       syncConfigUI();
     }
